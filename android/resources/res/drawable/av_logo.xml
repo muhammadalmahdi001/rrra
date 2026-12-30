@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original artwork: a forward chevron with speed lines. Content stays in the central safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00E5FF" android:pathData="M46,32 L62,32 L82,54 L62,76 L46,76 L66,54 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M33,39 L43,39 L57,54 L43,69 L33,69 L47,54 Z" />
+    <path android:fillColor="#FF7A1A" android:pathData="M25,46 L37,46 L39.5,50 L27.5,50 Z M25,58 L39.5,58 L37,62 L27.5,62 Z" />
+</vector>
