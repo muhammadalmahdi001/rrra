@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Apex Velocity</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/main.css">
+<style>
+#ui{overflow:auto;pointer-events:none}
+.pg{pointer-events:auto;min-height:100%;box-sizing:border-box;padding:16px;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px;justify-content:center}
+.card{background:rgba(8,12,22,.86);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card h3{margin:0 0 8px}
+.card select{padding:8px;background:#0b1018;color:#fff;border:1px solid #345;border-radius:8px;width:100%}
+.lbl2{flex:1 1 140px}
+body.racing #ui{display:none}
+body.touch-mode .hud-bottom-right{right:auto;left:50%;transform:translateX(-50%) scale(.8);transform-origin:bottom center}
+body.touch-mode .hud-drift,body.touch-mode .hud-damage,body.touch-mode .hud-track small{display:none}
+.layer-panel{max-height:90vh;overflow:auto}
+body.touch-mode .hud-standings,body.touch-mode .hud-minimap,body.touch-mode .hud-gauges svg{display:none}
+.touch-btn{touch-action:none;user-select:none}
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="app"><canvas id="gl"></canvas><div id="ui"></div><div id="hud"></div><div id="overlays"></div><div id="toasts"></div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
