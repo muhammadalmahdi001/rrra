@@ -6,14 +6,19 @@
   "scripts": {
     "www": "node scripts/prepare-www.mjs",
     "add": "cap add android && node scripts/configure-native.mjs",
-    "sync": "npm run www && cap sync android"
+    "sync": "npm run www && cap sync android",
+    "test:storage": "node storage-src/test/compare.mjs"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",
-    "@capacitor/core": "9.2.0"
+    "@capacitor/core": "9.2.0",
+    "sql.js": "1.17.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "9.2.0"
+    "@capacitor/cli": "9.2.0",
+    "esbuild": "0.28.2"
   },
-  "engines": { "node": ">=24" }
+  "engines": {
+    "node": ">=24"
+  }
 }
