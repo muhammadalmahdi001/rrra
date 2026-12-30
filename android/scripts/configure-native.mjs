@@ -18,6 +18,7 @@ const activity = path.join(main, 'java/com/apexvelocity/game/MainActivity.java')
 if (!fs.existsSync(activity)) throw new Error(`Missing ${activity}: was appId changed?`);
 fs.writeFileSync(activity, `package com.apexvelocity.game;
 
+import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
@@ -29,6 +30,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Draw into the camera notch area instead of leaving a black bar.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attrs);
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
     }
@@ -49,6 +56,15 @@ public class MainActivity extends BridgeActivity {
 }
 `);
 console.log('Native project configured: landscape, full screen, screen stays on.');
+
+// A release build can set VERSION_CODE so that each APK installs over the last one.
+const versionCode = Number(process.env.VERSION_CODE);
+if (Number.isInteger(versionCode) && versionCode > 0) {
+  const gradleFile = path.join(root, 'android/app/build.gradle');
+  const gradle = fs.readFileSync(gradleFile, 'utf8');
+  if (!/versionCode \d+/.test(gradle)) throw new Error('No versionCode in app/build.gradle');
+  fs.writeFileSync(gradleFile, gradle.replace(/versionCode \d+/, `versionCode ${versionCode}`));
+}
 
 // Developer 5's extra native settings (icon, splash, permissions) go in configure-app.mjs.
 const extra = path.join(root, 'scripts/configure-app.mjs');
