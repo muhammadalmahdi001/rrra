@@ -1,0 +1,6 @@
+.gfx-notice { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; gap: 16px;
+  align-items: center; justify-content: center; padding: 24px; text-align: center; background: #05080f; color: #fff; }
+.gfx-meter { position: fixed; left: 8px; bottom: 8px; z-index: 9999; max-width: 90vw; max-height: 70vh; overflow: auto;
+  padding: 6px 8px; background: rgba(0, 0, 0, 0.8); color: #9f9; font: 11px/1.4 monospace; border-radius: 6px; }
+.gfx-meter pre { margin: 0 0 6px; white-space: pre-wrap; font: inherit; }
+.gfx-meter button { font: inherit; padding: 6px 8px; }
