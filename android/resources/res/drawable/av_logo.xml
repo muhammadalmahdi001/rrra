@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original artwork: a forward chevron with speed lines. Content stays in the central safe zone. -->
+<!-- SKIDDDR: the red R under the chequered flag, inside the adaptive icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00E5FF" android:pathData="M46,32 L62,32 L82,54 L62,76 L46,76 L66,54 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M33,39 L43,39 L57,54 L43,69 L33,69 L47,54 Z" />
-    <path android:fillColor="#FF7A1A" android:pathData="M25,46 L37,46 L39.5,50 L27.5,50 Z M25,58 L39.5,58 L37,62 L27.5,62 Z" />
+    <group android:scaleX="0.123" android:scaleY="0.123" android:translateX="-100.67" android:translateY="37.52">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M1025,93 1120,93 1175,30 1081,29ZM1177,29 1252,29 1254,31 1200,92 1207,93 1266,92 1317,31 1254,31 1278,1 1202,1ZM1319,30 1388,31 1335,93 1434,93 1490,32 1389,31 1390,27 1413,1 1395,0 1343,1Z" />
+    <path android:fillColor="#EE1620" android:fillType="evenOdd" android:pathData="M1129,259 1184,259 1235,154 1401,155 1405,162 1399,174 1387,183 1378,185 1260,185 1219,204 1300,268 1387,268 1292,208 1401,207 1431,201 1447,193 1462,178 1474,152 1474,138 1465,127 1443,121 1196,121Z" />
+    </group>
 </vector>

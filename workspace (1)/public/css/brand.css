@@ -1,0 +1,19 @@
+/* SKIDDDR colours, taken from the wordmark: red, white and black. */
+:root {
+  --bg: #08080a;
+  --panel: rgba(15, 15, 18, 0.86);
+  --line: rgba(255, 255, 255, 0.14);
+  --line2: rgba(255, 255, 255, 0.3);
+  --cyan: #ff3a43;
+  --orange: #ee1620;
+}
+.card { background: rgba(12, 12, 15, 0.9); border-color: var(--line); }
+.card select { background: #101013; border-color: #3a3a42; }
+.btn:hover { background: rgba(48, 48, 56, 0.92); box-shadow: 0 0 0 1px rgba(238, 22, 32, 0.35), 0 8px 26px rgba(238, 22, 32, 0.2); }
+.btn.primary, .btn.hot { background: linear-gradient(100deg, #ff2a33, #c40b14); color: #fff; }
+.btn.primary:hover, .btn.hot:hover { color: #fff; box-shadow: 0 10px 34px rgba(238, 22, 32, 0.4); }
+h2.sk-title { font-size: 0 !important; min-width: 0; }
+img.sk-hero { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+h2.sk-title img.sk-hero { margin: 0; }
+img.sk-small { height: 26px; width: auto; }
+img.sk-pause { display: block; width: 220px; max-width: 100%; height: auto; margin: 0 auto 8px; }
