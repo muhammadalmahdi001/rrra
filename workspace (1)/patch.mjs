@@ -3,8 +3,9 @@ import fs from 'node:fs';
 
 const fix = (file, from, to) => {
   const text = fs.readFileSync(file, 'utf8');
-  if (text.includes(from)) fs.writeFileSync(file, text.replace(from, () => to));
-  else if (!text.includes(to)) throw new Error(`patch failed: ${file}: ${from}`);
+  if (text.includes(to)) return;
+  if (!text.includes(from)) throw new Error(`patch failed: ${file}: ${from}`);
+  fs.writeFileSync(file, text.replace(from, () => to));
 };
 const dom = 'public/src/ui/dom.js';
 const hud = 'public/src/ui/Hud.js';
@@ -63,3 +64,25 @@ fix(car, 'const tire = new THREE.CylinderGeometry(R, R, W, 28, 1, false);', 'con
 fix(car, 'const mergedTire = mergeGeometries([tire, shoulder1, shoulder2], false);',
   `const walls = [1, -1].map((s) => { const g = new THREE.RingGeometry(R * 0.71, R * 0.95, 40); g.rotateY(s * Math.PI / 2); g.translate(s * W / 2, 0, 0); return g; });
   const mergedTire = mergeGeometries([tire, shoulder1, shoulder2, ...walls], false);`);
+
+// Swap the code-built cars for a real 3D model.
+const visual = 'public/src/engine/VehicleVisual.js';
+const main = 'public/src/main.js';
+fix(visual, "import { VEHICLE_BY_ID }", "import { makeModelCar } from './ModelCar.js';\nimport { VEHICLE_BY_ID }");
+fix(visual, '    const opts = { shadows: this.shadows };\n', `    const opts = { shadows: this.shadows };
+    const model = makeModelCar(def, customization, !this.lod);
+    if (model) {
+      this.lod = false;
+      this.group = model.group; this.high = model.group; this.ud = model.group.userData;
+      this.materials = model.materials;
+      this.wheels = model.wheels; this.wheelSets = [model.wheels];
+      setHeadlights(this.high, this._headlights);
+      return;
+    }
+`);
+fix(visual, '      this.group = null; this.high = null;\n', '      this.group = null; this.high = null;\n      this.materials?.forEach((m) => m.dispose());\n      this.materials = null;\n');
+fix(main, 'import { AudioEngine }', "import { loadCarModels } from './engine/ModelCar.js';\nimport { AudioEngine }");
+fix(main, '    await store.init();\n', "    await store.init();\n    // If the model cannot load, the game still runs with the built-in cars.\n    await loadCarModels().catch((err) => console.warn('Car model unavailable', err));\n");
+fix(main, "    card('Controls',", `    card(null, h('small', { text: '3D car: "Car Concept" from Khronos glTF Sample Assets, CC BY 4.0, recoloured and simplified.' })),
+    card('Controls',`);
+await import('./fetch-car.mjs');

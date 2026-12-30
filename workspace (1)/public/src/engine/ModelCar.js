@@ -1,0 +1,87 @@
+// Real 3D car model ("Car Concept", CC BY 4.0) recoloured and scaled for each vehicle.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const templates = {};
+
+export async function loadCarModels() {
+  const loader = new GLTFLoader();
+  const load = async (name) => (await loader.loadAsync(`/models/${name}.glb`)).scene;
+  [templates.high, templates.low] = await Promise.all([load('car'), load('car-lod')]);
+}
+
+export function makeModelCar(def, custom, detailed) {
+  const source = detailed ? templates.high : templates.low;
+  if (!source) return null;
+  const model = source.clone(true);
+  const own = new Map();
+  const paint = new THREE.Color(custom.paint || def.paint);
+  const rimColor = new THREE.Color(custom.rimColor || '#c0c7d0');
+  const hidden = [];
+  const wheelNodes = [];
+  model.traverse((o) => {
+    if (/license|emblem/i.test(o.name)) hidden.push(o);
+    // The opponents' copy drops parts that cannot be seen from outside.
+    if (!detailed && /^(Interior|Engine|Axles)|Wipers|HoodInterior/.test(o.name)) hidden.push(o);
+    if (/^Wheel(Front|Rear)[LR]$/.test(o.name)) wheelNodes.push(o);
+    if (!o.isMesh) return;
+    o.castShadow = detailed;
+    const src = o.material;
+    if (!own.has(src)) {
+      const m = src.clone();
+      if (/^Paint/.test(src.name)) {
+        m.map = null;
+        m.color.copy(paint);
+        if (/^Paint 2/.test(src.name)) m.color.multiplyScalar(0.35);
+        m.iridescence = 0;
+      }
+      // These carry the Khronos logo, a trademark the model licence does not cover.
+      if (/^(Rim|Brake$|Mirror|Hardware|License)/.test(src.name)) m.map = null;
+      if (src.name === 'Brake') m.color.set(custom.caliperColor || '#ff3b30');
+      if (/^Rim/.test(src.name)) m.color.copy(rimColor);
+      // Transmission needs an extra render pass per frame, so use plain tinted glass.
+      if (m.transmission > 0) Object.assign(m, { transmission: 0, transparent: true, opacity: 0.35, depthWrite: false });
+      own.set(src, m);
+    }
+    o.material = own.get(src);
+  });
+  for (const o of hidden) o.removeFromParent();
+  for (const w of wheelNodes) w.quaternion.identity(); // the source poses the front wheels mid-turn
+
+  const holder = new THREE.Group();
+  holder.add(model);
+  holder.updateMatrixWorld(true);
+  const centre = (o) => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+  const front = wheelNodes.find((w) => w.name.startsWith('WheelFront'));
+  if (centre(front).z < 0) model.rotation.y += Math.PI;
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const scale = def.specs.dims.length / (box.max.z - box.min.z);
+  const mid = box.getCenter(new THREE.Vector3());
+  holder.scale.setScalar(scale);
+  holder.position.set(-mid.x * scale, -box.min.y * scale, -mid.z * scale);
+
+  const group = new THREE.Group();
+  group.add(holder);
+  group.updateMatrixWorld(true);
+  const wheels = [];
+  let radius = 0.34;
+  for (const node of wheelNodes) {
+    const bounds = new THREE.Box3().setFromObject(node);
+    const at = bounds.getCenter(new THREE.Vector3());
+    radius = (bounds.max.y - bounds.min.y) / 2;
+    const pivot = new THREE.Group();
+    const spin = new THREE.Group();
+    pivot.position.copy(at);
+    pivot.add(spin);
+    group.add(pivot);
+    pivot.updateMatrixWorld(true);
+    spin.attach(node);
+    wheels.push({ pivot, spin, front: at.z > 0, side: Math.sign(at.x) || 1 });
+  }
+  const find = (name) => [...own.values()].find((m) => m.name === name);
+  group.userData = {
+    dims: { ...def.specs.dims, wheelR: radius }, headMat: find('Headlight'), tailMat: find('Brakelight'),
+  };
+  return { group, wheels, materials: [...own.values()] };
+}
