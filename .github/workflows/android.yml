@@ -4,16 +4,45 @@ on:
   push:
     branches: [main]
     paths: ['android/**', 'workspace (1)/**', '.github/workflows/android.yml']
+  pull_request:
+    branches: [main]
+    paths: ['android/**', 'workspace (1)/**', '.github/workflows/android.yml']
+
 permissions:
   contents: read
+
+# One run per branch or PR. On main they queue, so an older build is never published after a newer one.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  debug-apk:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: android
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # The browser game is off limits to the Android branches. The owner's own changes still build.
+      - name: Check that the browser game is untouched
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'android/')
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- 'workspace (1)')
+          if [ -n "$changed" ]; then
+            echo "::error::android/* branches must not change anything in 'workspace (1)/'"
+            echo "$changed"
+            exit 1
+          fi
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -22,13 +51,126 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
       - run: npm install --no-audit --no-fund
       - run: npm run www
+      - run: npm run test:storage
+
+      - name: Offline play test
+        working-directory: android/tests
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results
+          path: android/build/test-results
+          if-no-files-found: ignore
+
+      # Releases need a version code that only goes up. The run number does.
       - run: npm run add
-      - run: ./gradlew assembleDebug --no-daemon
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+      - run: ./gradlew assembleDebug assembleRelease --no-daemon
         working-directory: android/android
       - uses: actions/upload-artifact@v7
         with:
           name: apex-velocity-debug-apk
           path: android/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apex-velocity-unsigned-apk
+          path: android/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  # Runs no project code, so the signing key is never exposed to npm packages or Gradle.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.key.outputs.publish }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: apex-velocity-unsigned-apk
+
+      # On main the owner's key is used. Everywhere else a throwaway key rehearses the same steps.
+      - name: Choose the signing key
+        id: key
+        env:
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+          KEYSTORE: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          STORE_PASS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
+          KEY_PASS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          if [ "$IS_MAIN" = true ] && [ -n "$KEYSTORE$STORE_PASS$ALIAS$KEY_PASS" ]; then
+            if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASS" ] || [ -z "$ALIAS" ] || [ -z "$KEY_PASS" ]; then
+              echo "::error::Only some of the four ANDROID_ signing secrets are set. See android/README.md."
+              exit 1
+            fi
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            if [ "$IS_MAIN" = true ]; then
+              echo "::warning::No signing secrets, so no release was published. See android/README.md."
+            fi
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign and verify
+        env:
+          REAL: ${{ steps.key.outputs.publish }}
+          KEYSTORE: ${{ steps.key.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          STORE_PASS: ${{ steps.key.outputs.publish == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || 'rehearsal-only' }}
+          ALIAS: ${{ steps.key.outputs.publish == 'true' && secrets.ANDROID_KEY_ALIAS || 'rehearsal' }}
+          KEY_PASS: ${{ steps.key.outputs.publish == 'true' && secrets.ANDROID_KEY_PASSWORD || 'rehearsal-only' }}
+        run: |
+          jks="$RUNNER_TEMP/signing.jks"
+          trap 'rm -f "$jks"' EXIT
+          if [ "$REAL" = true ]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$jks"
+          else
+            keytool -genkeypair -keystore "$jks" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 1 \
+              -dname CN=rehearsal -storepass "$STORE_PASS" -keypass "$KEY_PASS"
+          fi
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/zipalign" -f -P 16 4 app-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks "$jks" --ks-key-alias "$ALIAS" \
+            --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out apex-velocity.apk aligned.apk
+          "$tools/apksigner" verify --print-certs apex-velocity.apk
+
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.publish == 'true'
+        with:
+          name: apex-velocity-release-apk
+          path: apex-velocity.apk
+          if-no-files-found: error
+
+  publish:
+    needs: sign
+    if: needs.sign.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: apex-velocity-release-apk
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: android-${{ github.run_number }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" apex-velocity.apk --clobber
+          else
+            gh release create "$TAG" apex-velocity.apk --target "$GITHUB_SHA" --latest \
+              --title "Apex Velocity for Android (build ${GITHUB_RUN_NUMBER})" \
+              --notes "Download apex-velocity.apk and open it on your phone. See android/README.md."
+          fi
