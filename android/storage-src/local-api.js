@@ -50,9 +50,16 @@ function applyCamera(db, id, result) {
   return result;
 }
 
+const DAMAGED = /not a database|malformed|unsupported file format|damaged save/i;
+
 function openDatabase(bytes) {
+  if (bytes !== null && !(bytes instanceof Uint8Array && bytes.length)) throw new Error('damaged save: not a database file');
   const db = new Database(bytes);
   try {
+    if (bytes) {
+      const check = db.prepare('PRAGMA quick_check').get();
+      if (check.quick_check !== 'ok') throw new Error(`damaged save: ${check.quick_check}`);
+    }
     runMigrations(db);
     db.exec('CREATE TABLE IF NOT EXISTS android_bumper_camera (player_id INTEGER PRIMARY KEY)');
     store.ensurePlayer(db, 1);
@@ -63,24 +70,44 @@ function openDatabase(bytes) {
   }
 }
 
-/** storage: { load(): Promise<Uint8Array|null>, save(bytes): Promise<void> } */
+/**
+ * storage: load() and loadPrevious() give the saved bytes or null, save(bytes) keeps the old copy as
+ * "previous", restorePrevious() sets the damaged copy aside and makes "previous" current.
+ */
 export function createLocalApi(storage) {
   let db = null;
-  let saved = null; // last bytes known to be on disk
   let queue = Promise.resolve();
 
-  async function persist() {
-    const bytes = db.export();
-    await storage.save(bytes);
-    saved = bytes;
+  const persist = () => storage.save(db.export());
+
+  // Only a damaged file falls back to the previous copy. Any other failure leaves storage alone.
+  async function read() {
+    const bytes = await storage.load();
+    try {
+      return { bytes, db: openDatabase(bytes) };
+    } catch (err) {
+      if (!DAMAGED.test(err.message)) throw err;
+      const previous = await storage.loadPrevious();
+      if (!previous) throw err;
+      const restored = openDatabase(previous);
+      try {
+        await storage.restorePrevious();
+      } catch (restoreError) {
+        restored.close();
+        throw restoreError;
+      }
+      console.warn('[storage] damaged save set aside, previous copy restored', err);
+      return { bytes: previous, db: restored };
+    }
   }
 
   // A failed load throws and is retried on the next request. It never creates a new save over it.
   async function open() {
     if (db) return;
-    const bytes = await storage.load();
-    db = openDatabase(bytes);
-    saved = bytes;
+    const opened = await read();
+    db = opened.db;
+    // Write only a new or changed database, so a plain restart keeps the older copy.
+    if (opened.bytes !== null && db.totalChanges() === 0) return;
     try {
       await persist();
     } catch (err) {
@@ -120,9 +147,9 @@ export function createLocalApi(storage) {
           try {
             await persist();
           } catch (err) {
-            // Go back to what is on disk rather than show progress that would be lost.
+            // Drop the unsaved copy; the next request reads what is on disk.
             db.close();
-            db = openDatabase(saved);
+            db = null;
             throw Object.assign(new Error('Could not save your progress. Check free space on the phone.'), { storage: true, cause: err });
           }
         }

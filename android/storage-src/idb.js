@@ -1,7 +1,9 @@
-// Keeps the whole SQLite file as one IndexedDB record. A write is atomic: old or new, never half.
+// Keeps the whole SQLite file in IndexedDB, with the copy before the last change beside it.
+// Every write is one transaction: all of it happens or none of it.
 const NAME = 'apex-velocity-save';
 const STORE = 'files';
 const KEY = 'database';
+const PREVIOUS = 'previous';
 
 export function createIdbStorage(indexedDB = globalThis.indexedDB) {
   let connection = null;
@@ -30,13 +32,34 @@ export function createIdbStorage(indexedDB = globalThis.indexedDB) {
     });
   }
 
+  const read = async (key) => (await transact('readonly', (s) => s.get(key))) ?? null;
+
   return {
-    async load() {
-      const value = await transact('readonly', (s) => s.get(KEY));
-      if (value === undefined) return null; // first run
-      if (!(value instanceof Uint8Array) || value.length === 0) throw new Error('Saved data is not a database');
-      return value;
+    load: () => read(KEY),
+    loadPrevious: () => read(PREVIOUS),
+    async save(bytes) {
+      await transact('readwrite', (s) => {
+        const current = s.get(KEY);
+        current.onsuccess = () => {
+          if (current.result !== undefined) s.put(current.result, PREVIOUS);
+          s.put(bytes, KEY);
+        };
+        return current;
+      });
     },
-    async save(bytes) { await transact('readwrite', (s) => s.put(bytes, KEY)); },
+    // The damaged file is kept under its own name, so nothing is ever thrown away.
+    async restorePrevious() {
+      await transact('readwrite', (s) => {
+        const current = s.get(KEY);
+        current.onsuccess = () => {
+          const previous = s.get(PREVIOUS);
+          previous.onsuccess = () => {
+            s.put(current.result, `damaged-${Date.now()}`);
+            s.put(previous.result, KEY);
+          };
+        };
+        return current;
+      });
+    },
   };
 }

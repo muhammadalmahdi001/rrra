@@ -19,8 +19,8 @@ function loadEngine() {
 }
 
 const api = createLocalApi({
+  ...idb,
   async load() { await loadEngine(); return idb.load(); },
-  save: (bytes) => idb.save(bytes),
 });
 
 window.fetch = async function localFetch(input, init) {
