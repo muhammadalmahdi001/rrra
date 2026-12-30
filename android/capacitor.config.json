@@ -1,6 +1,6 @@
 {
   "appId": "com.apexvelocity.game",
-  "appName": "Apex Velocity",
+  "appName": "SKIDDDR",
   "webDir": "www",
   "backgroundColor": "#05080f",
   "android": { "minWebViewVersion": 100 }

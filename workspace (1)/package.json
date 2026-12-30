@@ -1,7 +1,7 @@
 {
-  "name": "apex-velocity-racing",
+  "name": "skidddr-racing",
   "version": "1.0.0",
-  "description": "APEX VELOCITY - AAA-style 3D browser racing game with Three.js and SQLite persistence",
+  "description": "SKIDDDR - AAA-style 3D browser racing game with Three.js and SQLite persistence",
   "type": "module",
   "main": "server.js",
   "scripts": {
