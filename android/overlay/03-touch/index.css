@@ -1,0 +1,104 @@
+/* Developer 3: touch controls and mobile screens. Colours and fonts come from the game's CSS. */
+body.av-app {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  /* Keep clear of rounded corners even when the phone reports no inset. */
+  --edge-t: max(8px, var(--sat));
+  --edge-r: max(18px, var(--sar));
+  --edge-b: max(14px, var(--sab));
+  --edge-l: max(18px, var(--sal));
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- menus ---------- */
+body.av-app #ui { overscroll-behavior: contain; }
+body.av-app .pg { max-width: none; width: min(880px, 100%); gap: 8px; justify-content: flex-start;
+  padding: 0 var(--edge-r) var(--edge-b) var(--edge-l); }
+body.av-app .pg > * { flex-shrink: 0; }
+body.av-app .av-header { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; padding: var(--edge-t) 0 6px;
+  background: linear-gradient(180deg, var(--bg) 70%, rgba(4, 6, 11, 0)); }
+body.av-app .av-header h2 { margin: 0; font-family: var(--font-display); font-size: 20px; }
+body.av-app .pg .btn { min-height: 48px; }
+body.av-app .pg .btn.big { min-height: 56px; padding: 12px 20px; }
+body.av-app .card select { min-height: 48px; font-size: 16px; }
+body.av-app .card h3 { font-size: 17px; }
+
+body.av-app .pg[data-screen='menu'],
+body.av-app .pg[data-screen='garage'] { width: min(540px, 56%); margin: 0 0 0 auto; }
+body.av-app .pg[data-screen='menu'] { justify-content: center; }
+body.av-app .av-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+body.av-app .av-credit { padding: 6px 10px; line-height: 1.2; color: var(--muted); }
+
+body.av-app .pg[data-screen='setup'] > .card:first-of-type .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+body.av-app .pg[data-screen='setup'] > .btn.primary { position: sticky; bottom: var(--edge-b); z-index: 4; }
+
+body.av-app .pg[data-screen='career'] .card .row { flex-wrap: nowrap; }
+body.av-app .pg[data-screen='career'] .lbl2 { min-width: 0; }
+body.av-app .pg[data-screen='career'] .row > :not(.lbl2) { flex: none; min-width: 96px; justify-content: center; }
+
+body.av-app .av-spacer { display: none; }
+body.av-app .av-strip { overflow-x: auto; scrollbar-width: none; }
+body.av-app .av-strip .btn { flex: none; }
+body.av-app .swatches { gap: 14px; padding: 6px; }
+body.av-app .swatch { width: 40px; height: 40px; }
+
+body.av-app .av-actions { position: sticky; bottom: var(--edge-b); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; z-index: 4; }
+
+/* ---------- dialogs: pause, settings, unlock ---------- */
+body.av-app .layer { padding: var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l); }
+body.av-app .layer-panel { max-height: 100%; width: min(620px, 100%); overscroll-behavior: contain; }
+body.av-app .layer-panel .btn { min-height: 52px; }
+body.av-app .layer-panel .card > .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 8px; }
+body.av-app .layer-panel .card > .row:has(> .btn) { grid-template-columns: 1fr 1fr; }
+body.av-app .layer-panel .card > .btn { width: 100%; }
+body.av-app #toasts { top: calc(var(--edge-t) + 56px); right: var(--edge-r); }
+
+/* ---------- race HUD ---------- */
+/* The HUD is only transparent outside a race, so its buttons would still swallow menu taps. */
+body.av-app #hud:not(.on) { visibility: hidden; }
+
+/* Top left: position, then speed, gear and nitro. Nothing sits over the car. */
+body.av-app .hud-top { top: var(--edge-t); padding: 0 var(--edge-r) 0 var(--edge-l); justify-content: flex-end; }
+body.av-app .hud-top-left { display: none; }
+body.av-app .hud-top-center { position: absolute; top: 0; left: 50%; transform: translateX(-50%); gap: 3px; white-space: nowrap; }
+body.av-app .hud-time { font-size: 20px; }
+body.av-app .hud-sub { gap: 6px; padding: 3px 8px; font-size: 11px; }
+body.av-app .hud-objective { margin: 0; padding: 3px 10px; min-width: 0; }
+body.av-app .hud-objective:has(.obj-val:empty) { display: none; }
+body.av-app .hud-btn { width: 48px; height: 48px; }
+body.av-app .hud-btn[title^='Toggle on-screen'] { display: none; }
+
+body.av-app .hud-bottom-left { top: var(--edge-t); bottom: auto; left: var(--edge-l); }
+body.av-app .hud-pos { padding: 4px 10px; }
+body.av-app .hud-pos .p-num { font-size: 26px; }
+
+body.av-app.touch-mode .hud-bottom-right,
+body.av-app .hud-bottom-right { top: calc(var(--edge-t) + 46px); left: var(--edge-l); right: auto; bottom: auto;
+  transform: none; align-items: flex-start; gap: 4px; }
+body.av-app .hud-cluster { flex-direction: column; align-items: stretch; gap: 4px; width: 132px; }
+body.av-app .hud-gauges { display: flex; align-items: center; justify-content: space-between; width: auto; height: auto;
+  padding: 3px 8px; background: rgba(6, 10, 18, 0.72); border: 1px solid var(--line); }
+body.av-app .hud-speed { position: static; display: flex; align-items: baseline; gap: 4px; }
+body.av-app .hud-speed .sp-num { font-size: 28px; }
+body.av-app .hud-speed .sp-unit { font-size: 9px; letter-spacing: 0.1em; }
+body.av-app .hud-gear { position: static; width: 32px; height: 34px; }
+body.av-app .hud-gear .g-val { font-size: 18px; }
+body.av-app .hud-right-col { width: auto; padding: 0; gap: 0; }
+body.av-app .hud-nitro { padding: 4px 8px 6px; }
+body.av-app .hud-boost-tag { display: none; }
+body.av-app .hud-drift-pop { right: var(--edge-r); top: calc(var(--edge-t) + 60px); bottom: auto; font-size: 22px; }
+
+/* ---------- driving buttons ---------- */
+body.av-app { --go: clamp(80px, 26vh, 120px); --steer: clamp(78px, 25vh, 116px); --aux: clamp(64px, 20vh, 90px); --gap: 14px; }
+body.av-app .touch-btn { font-size: 11px; gap: 2px; }
+body.av-app .touch-btn > * { pointer-events: none; }
+body.av-app .touch-btn svg { width: 28px; height: 28px; }
+body.av-app .touch-btn.tb-left { left: var(--edge-l); right: auto; bottom: var(--edge-b); width: var(--steer); height: var(--steer); }
+body.av-app .touch-btn.tb-right { left: calc(var(--edge-l) + var(--steer) + var(--gap)); right: auto; bottom: var(--edge-b); width: var(--steer); height: var(--steer); }
+body.av-app .touch-btn.tb-throttle { right: var(--edge-r); bottom: var(--edge-b); width: var(--go); height: var(--go); }
+body.av-app .touch-btn.tb-brake { right: calc(var(--edge-r) + var(--go) + var(--gap)); bottom: var(--edge-b); width: var(--aux); height: var(--aux); }
+body.av-app .touch-btn.tb-nitro { right: calc(var(--edge-r) + (var(--go) - var(--aux)) / 2); bottom: calc(var(--edge-b) + var(--go) + var(--gap)); width: var(--aux); height: var(--aux); }
+body.av-app .touch-btn.tb-hand { right: calc(var(--edge-r) + var(--go) + var(--gap)); bottom: calc(var(--edge-b) + var(--go) + var(--gap)); width: var(--aux); height: var(--aux); font-size: 11px; }
