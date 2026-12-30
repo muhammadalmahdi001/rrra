@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import initSqlJs from 'sql.js';
+import { IDBFactory } from 'fake-indexeddb';
 import { game, plugin } from '../../scripts/build-storage.mjs';
 
 const androidDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -23,19 +24,21 @@ execSync('npm install --omit=dev --no-audit --no-fund --no-package-lock', { cwd:
 
 await esbuild.build({
   stdin: {
-    contents: `export { createLocalApi } from './local-api.js'; export { setSqlJs } from './sqlite-adapter.js';`,
+    contents: `export { createLocalApi } from './local-api.js'; export { setSqlJs } from './sqlite-adapter.js'; export { createIdbStorage } from './idb.js';`,
     resolveDir: path.join(androidDir, 'storage-src'),
   },
   outfile: path.join(build, 'local.mjs'), bundle: true, format: 'esm', platform: 'node',
   define: { 'process.env.DB_PATH': 'undefined' }, plugins: [plugin], logLevel: 'warning',
 });
-const { createLocalApi, setSqlJs } = await import(pathToFileURL(path.join(build, 'local.mjs')).href);
+const { createLocalApi, setSqlJs, createIdbStorage } = await import(pathToFileURL(path.join(build, 'local.mjs')).href);
 setSqlJs(await initSqlJs({ locateFile: (f) => createRequire(import.meta.url).resolve(`sql.js/dist/${f}`) }));
 
 const memory = () => ({
-  bytes: null, failLoad: false, failSave: false, saves: 0,
+  bytes: null, previous: null, failLoad: false, failSave: false, saves: 0,
+  async loadPrevious() { return this.previous; },
+  async restorePrevious() { this.bytes = this.previous; },
   async load() { if (this.failLoad) throw new Error('read failed'); return this.bytes; },
-  async save(b) { if (this.failSave) throw new Error('quota'); this.bytes = b; this.saves++; },
+  async save(b) { if (this.failSave) throw new Error('quota'); this.previous = this.bytes; this.bytes = b; this.saves++; },
 });
 
 const { createApp } = await import(pathToFileURL(path.join(ref, 'server.js')).href);
@@ -139,9 +142,30 @@ storage.failLoad = false;
 assert.equal((await get()).state.player.credits, credits);
 const damaged = new Uint8Array(4096).fill(7);
 storage.bytes = damaged;
+storage.previous = null; // nothing to fall back on
 local = createLocalApi(storage);
 assert.equal((await local.request({ method: 'GET', url: '/api/bootstrap' })).status, 503);
 assert.equal(storage.bytes, damaged);
+
+// A plain restart writes nothing.
+storage.bytes = good;
+const saves = storage.saves;
+local = createLocalApi(storage);
+await get();
+assert.equal(storage.saves, saves);
+
+// The real IndexedDB code: a damaged save is kept aside and the copy before it is restored.
+const disk = createIdbStorage(new IDBFactory());
+const boot = () => { local = createLocalApi(disk); return get(); };
+await boot();
+await post('/api/profile/rename', { name: 'First' });
+await post('/api/profile/rename', { name: 'Second' });
+assert.equal((await boot()).state.player.name, 'Second');
+for (const bad of [damaged, (await disk.load()).slice(0, 8192), 'text']) {
+  await disk.save(bad); // "previous" becomes the last good copy
+  assert.equal((await boot()).state.player.name, 'Second');
+  await post('/api/profile/rename', { name: 'Second' });
+}
 
 server.close();
 console.log(`Offline storage OK: ${checks} responses match the real server; restart and failure checks passed.`);
