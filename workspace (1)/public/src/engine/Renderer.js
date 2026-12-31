@@ -3,8 +3,26 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { QUALITY_PRESETS, QUALITY_ORDER } from '../config.js';
+
+// Edge blur that grows with speed, plus a soft vignette. The middle stays sharp.
+const SpeedShader = {
+  uniforms: { tDiffuse: { value: null }, amount: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+    void main() {
+      vec2 dir = vUv - vec2(0.5, 0.45);
+      float edge = smoothstep(0.18, 0.7, length(dir));
+      vec4 sum = vec4(0.0);
+      for (int i = 0; i < 8; i++) sum += texture2D(tDiffuse, vUv - dir * edge * amount * (float(i) / 7.0));
+      sum /= 8.0;
+      sum.rgb *= 1.0 - edge * 0.22;
+      gl_FragColor = sum;
+    }`,
+};
 
 export class RenderPipeline {
   constructor(canvas, initialQuality = 'high') {
@@ -15,6 +33,7 @@ export class RenderPipeline {
     this.fps = 60; this.frameMs = 16.7; this._fpsAccum = 0; this._fpsFrames = 0;
     this._fpsWindow = 0; this._lowFpsTime = 0; this._highFpsTime = 0;
     this.onAutoQuality = null;
+    this.speedKph = 0;
 
     const preset = this.quality;
     this.renderer = new THREE.WebGLRenderer({
@@ -61,6 +80,8 @@ export class RenderPipeline {
     composer.addPass(renderPass);
     const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), q.bloomStrength, 0.62, 0.78);
     composer.addPass(bloom);
+    this.speedPass = new ShaderPass(SpeedShader);
+    composer.addPass(this.speedPass);
     const output = new OutputPass();
     composer.addPass(output);
     this.composer = composer; this.renderPass = renderPass; this.bloomPass = bloom; this.outputPass = output;
@@ -108,6 +129,8 @@ export class RenderPipeline {
       if (this.renderPass.scene !== scene) this.renderPass.scene = scene;
       if (this.renderPass.camera !== camera) this.renderPass.camera = camera;
       this.renderPass.enabled = true;
+      // No blur below 90 km/h; full strength from 290 km/h.
+      this.speedPass.uniforms.amount.value = THREE.MathUtils.clamp((this.speedKph - 90) / 200, 0, 1) * 0.09;
       this.composer.render();
     } else {
       this.renderer.render(scene, camera);

@@ -348,7 +348,7 @@ function loop(now) {
   audio.update(dt);
   if (race) {
     if (!race.paused) { update(dt); if (race) draw(dt); }
-    if (race) { pipeline.render(race.scene, race.cam.camera); pipeline.tick(dt, { adaptive: store.settings.adaptiveQuality !== false }); }
+    if (race) { pipeline.speedKph = race.sim.player.car.speedKph; pipeline.render(race.scene, race.cam.camera); pipeline.tick(dt, { adaptive: store.settings.adaptiveQuality !== false }); }
   } else {
     showroom.update(dt);
     showroom.render();
