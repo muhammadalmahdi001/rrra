@@ -663,3 +663,13 @@ body.racing .menu-screen, body.racing .sub-screen { display: none; }
   .tc-map { height: 92px; } .menu-tag { margin: 10px 0 16px; } .menu-item { padding: 10px 16px; } .hud-minimap { width: 160px; height: 124px; }
   .hud-gauges { width: 170px; height: 130px; } .hud-speed .sp-num { font-size: 38px; }
 }
+
+.hud-gear { top: -46px; }
+@media (orientation: portrait) and (max-width: 700px) {
+  .hud-top { flex-wrap: wrap; padding: 0 10px; gap: 6px; }
+  .hud-top-left { min-width: 0; max-width: 55%; }
+  .hud-top-center { order: 3; width: 100%; }
+  .hud-bottom-left, .hud-bottom-right { bottom: 310px; left: 10px; right: 10px; transform: scale(0.8); }
+  .hud-bottom-left { right: auto; transform-origin: left bottom; }
+  .hud-bottom-right { left: auto; transform-origin: right bottom; }
+}

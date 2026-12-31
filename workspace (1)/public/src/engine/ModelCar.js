@@ -1,11 +1,12 @@
 // Real 3D car model ("Car Concept", CC BY 4.0) recoloured and scaled for each vehicle.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const templates = {};
 
 export async function loadCarModels() {
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const load = async (name) => (await loader.loadAsync(`/models/${name}.glb`)).scene;
   [templates.high, templates.low] = await Promise.all([load('car'), load('car-lod')]);
 }

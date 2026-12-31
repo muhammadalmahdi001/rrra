@@ -258,6 +258,10 @@ export class RaceSimulation {
         car.z -= sign * geom.rz[i] * overlap;
         const vBefore = Math.hypot(car.vx, car.vz);
         const impact = car.applyWallHit(nx, nz, 0.2, 0.085, clamp(overlap * 4 + 0.5, 0, 6));
+        // Walls cost speed: a constant drag while touching, plus a cut on real impacts.
+        const keep = Math.exp(-2.6 * dt) * (impact > 1.3 ? Math.max(0.55, 1 - impact * 0.045) : 1);
+        car.vx *= keep;
+        car.vz *= keep;
         if (impact > 1.2) {
           const dmg = clamp(impact * 1.35 + 1, 2, 26);
           car.damage = Math.min(100, car.damage + dmg);

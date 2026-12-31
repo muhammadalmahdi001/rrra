@@ -490,6 +490,15 @@ export function buildTrackWorld({ scene, geom, trackDef, weatherId = 'clear', qu
     const road = new THREE.Mesh(roadGeo, roadMat);
     road.receiveShadow = true;
     road.name = 'road';
+    const loader = new THREE.TextureLoader();
+    for (const [key, file] of [['normalMap', 'normal'], ['roughnessMap', 'rough']]) {
+      const map = loader.load(`/textures/asphalt_${file}.png`);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.copy(tex.repeat);
+      roadMat[key] = map;
+      roadMat.normalScale.set(0.18, 0.18);
+      disposables.push(map);
+    }
     group.add(road);
     disposables.push(tex, roadGeo, roadMat);
 
@@ -1036,7 +1045,7 @@ export function buildTrackWorld({ scene, geom, trackDef, weatherId = 'clear', qu
         if (h < 1.5) continue;
         for (const side of [-1, 1]) {
           const lat = side * (half - 2.5);
-          pillars.push({ x: geom.px[i] + geom.rx[i] * lat, y: -2.6, z: geom.pz[i] + geom.rz[i] * lat, ry: geom.yaw[i], sx: 1, sy: h + 2.2, sz: 1 });
+          pillars.push({ x: geom.px[i] + geom.rx[i] * lat, y: -2.6, z: geom.pz[i] + geom.rz[i] * lat, ry: geom.yaw[i], sx: 1, sy: h - 0.1, sz: 1 });
         }
       }
       addInstanced(decor, pillarGeo, pillarMat, pillars, { name: 'causewayPillars' });

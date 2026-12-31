@@ -309,6 +309,7 @@ export class Hud {
       objLabel = 'FREE DRIVE'; objVal = 'NO LIMITS';
     } else {
       objLabel = f.finalLap ? 'FINAL LAP' : `LAP ${f.lap}/${f.totalLaps}`; objVal = f.finalLap ? 'PUSH NOW' : '';
+      this.elObjective.style.display = f.finalLap ? '' : 'none'; // lap count is already shown above
       if (f.finalLap) objCls += ' safe';
     }
     this._setText(this.elObjLabel, 'objLabel', objLabel);
