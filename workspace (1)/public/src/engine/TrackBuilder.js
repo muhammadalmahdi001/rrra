@@ -188,6 +188,7 @@ function makeFacadeTexture(variant, night, seed = 1) {
     const cols = 7, rows = 16;
     const cw = w / cols, ch = h / rows;
     for (let r = 0; r < rows; r++) {
+      if (!night && r % 5 === 0) { ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(0, r * ch, w, 4); } // ledge
       // floor band
       if (!night) {
         ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(0, r * ch + ch - 4, w, 4);
@@ -210,6 +211,10 @@ function makeFacadeTexture(variant, night, seed = 1) {
           grd.addColorStop(0, st.glass); grd.addColorStop(1, '#5d7d9c');
           ctx.fillStyle = grd; ctx.fillRect(x, y, ww, hh);
           ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x, y, ww, 2);
+          // Blinds, reflections and mullions so that no two windows match.
+          if (R() < 0.4) { ctx.fillStyle = 'rgba(225,220,205,0.55)'; ctx.fillRect(x, y, ww, hh * (0.2 + R() * 0.6)); }
+          else if (R() < 0.3) { ctx.fillStyle = 'rgba(5,10,18,0.45)'; ctx.fillRect(x, y, ww, hh); }
+          ctx.fillStyle = st.frame; ctx.fillRect(x + ww / 2 - 1, y, 2, hh); ctx.fillRect(x - 1, y + hh, ww + 2, 3);
         }
       }
     }
@@ -264,6 +269,37 @@ function makeCrowdTexture() {
 // ---------------------------------------------------------------------------
 // Small geometry helpers
 // ---------------------------------------------------------------------------
+// A crown made of many small leaves around a dark core, in place of a smooth ball.
+function leafClump(radius, x, y, z, hex, seed) {
+  const R = rng(seed);
+  const base = new THREE.Color(hex);
+  const pos = [], nor = [], col = [], uv = [];
+  for (let i = 0; i < 230; i++) {
+    const dir = new THREE.Vector3(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1).normalize();
+    const at = dir.clone().multiplyScalar(radius * (0.72 + R() * 0.4));
+    const u = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).cross(dir).normalize().multiplyScalar(radius * 0.17);
+    const v = dir.clone().cross(u).multiplyScalar(0.7);
+    const corners = [at.clone().add(u), at.clone().add(v).addScaledVector(dir, radius * 0.06), at.clone().sub(u)];
+    const face = corners[1].clone().sub(corners[0]).cross(corners[2].clone().sub(corners[0]));
+    if (face.dot(dir) < 0) corners.reverse();
+    const shade = 0.75 + 0.3 * (dir.y + 1) / 2 + R() * 0.2;
+    for (const p of corners) {
+      pos.push(p.x + x, p.y + y, p.z + z);
+      nor.push(dir.x, dir.y, dir.z);
+      col.push(base.r * shade, base.g * shade, base.b * shade);
+      uv.push(0, 0);
+    }
+  }
+  const leaves = new THREE.BufferGeometry();
+  for (const [name, data, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) {
+    leaves.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
+  }
+  const core = new THREE.IcosahedronGeometry(radius * 0.66, 1);
+  core.translate(x, y, z);
+  colorize(core, `#${base.clone().multiplyScalar(0.65).getHexString()}`);
+  return [core, leaves];
+}
+
 function colorize(geo, hex) {
   const c = new THREE.Color(hex);
   const count = geo.attributes.position.count;
@@ -888,8 +924,8 @@ export function buildTrackWorld({ scene, geom, trackDef, weatherId = 'clear', qu
     {
       const trunkParts = [], leafParts = [];
       const trunk = new THREE.CylinderGeometry(0.13, 0.2, 2.2, 6); trunk.translate(0, 1.1, 0); colorize(trunk, '#4a3728'); trunkParts.push(trunk);
-      const leaf1 = new THREE.IcosahedronGeometry(1.35, 1); leaf1.scale(1, 1.15, 1); leaf1.translate(0, 3.3, 0); colorize(leaf1, env === 'tokyo' ? '#1f3d3b' : '#3e6b3b'); leafParts.push(leaf1);
-      const leaf2 = new THREE.IcosahedronGeometry(0.95, 1); leaf2.translate(0.6, 4.2, 0.2); colorize(leaf2, env === 'tokyo' ? '#27514d' : '#4f7f45'); leafParts.push(leaf2);
+      const [dark, light] = env === 'tokyo' ? ['#1f3d3b', '#2f5d55'] : ['#3e6b3b', '#5b9048'];
+      leafParts.push(...leafClump(1.35, 0, 3.3, 0, dark, 11), ...leafClump(0.95, 0.6, 4.2, 0.2, light, 12), ...leafClump(0.8, -0.7, 3.9, -0.3, light, 13));
       const treeGeo = mergeGeometries([...trunkParts, ...leafParts], false);
       const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
       const trees = [];
@@ -903,7 +939,7 @@ export function buildTrackWorld({ scene, geom, trackDef, weatherId = 'clear', qu
         }
       }
       addInstanced(decor, treeGeo, treeMat, trees, { castShadow: quality === 'high' || quality === 'ultra', name: 'cityTrees' });
-      disposables.push(treeGeo, treeMat, trunk, leaf1, leaf2);
+      disposables.push(treeGeo, treeMat, trunk, ...leafParts);
     }
 
     // Tokyo neon signs + billboards
@@ -1394,9 +1430,7 @@ export function buildTrackWorld({ scene, geom, trackDef, weatherId = 'clear', qu
     {
       const parts = [];
       const trunk = new THREE.CylinderGeometry(0.22, 0.34, 3.4, 6); trunk.translate(0, 1.7, 0); colorize(trunk, '#57412e'); parts.push(trunk);
-      const c1 = new THREE.IcosahedronGeometry(2.4, 1); c1.translate(0, 5.2, 0); colorize(c1, '#3f7a3a'); parts.push(c1);
-      const c2 = new THREE.IcosahedronGeometry(1.7, 1); c2.translate(1.2, 6.4, 0.4); colorize(c2, '#4d8c44'); parts.push(c2);
-      const c3 = new THREE.IcosahedronGeometry(1.5, 1); c3.translate(-1.3, 6.2, -0.5); colorize(c3, '#356b32'); parts.push(c3);
+      parts.push(...leafClump(2.4, 0, 5.2, 0, '#3f7a3a', 21), ...leafClump(1.7, 1.2, 6.4, 0.4, '#4d8c44', 22), ...leafClump(1.5, -1.3, 6.2, -0.5, '#356b32', 23));
       const geo = mergeGeometries(parts, false);
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
       const trees = [];
