@@ -16,6 +16,7 @@ import { buildRacingLine } from './ai/RaceLine.js';
 import { RenderPipeline } from './engine/Renderer.js';
 import { buildTrackWorld } from './engine/TrackBuilder.js';
 import { VehicleVisual } from './engine/VehicleVisual.js';
+import { Debris } from './engine/Debris.js';
 import { CameraController } from './engine/CameraController.js';
 import { ParticleFX } from './engine/Particles.js';
 import { Showroom } from './engine/Showroom.js';
@@ -179,7 +180,8 @@ function startRace(cfg) {
   fx.setEnvironment(trackDef.env, config.weather);
   showroom.setActive(false);
   document.body.classList.add('racing');
-  race = { cfg, config, geom, sim, scene, world, cars, cam, fx, acc: 0, countdown: 3.6, shown: null, elapsed: 0, endTimer: 0, done: false, paused: false };
+  const debris = new Debris(scene);
+  race = { cfg, config, geom, sim, scene, world, cars, cam, fx, debris, acc: 0, countdown: 3.6, shown: null, elapsed: 0, endTimer: 0, done: false, paused: false };
   race.clientRaceId = `race-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
   hud.setup({
     trackDef, geom, mode: config.mode, laps: config.laps, difficulty: config.difficulty, modeDef: RACE_MODES[config.mode],
@@ -198,6 +200,7 @@ function leaveRace() {
   pauseLayer = null;
   for (const v of race.cars.values()) v.dispose();
   race.fx.dispose();
+  race.debris.dispose();
   race.world.dispose();
   race = null;
   input.setEnabled(false);
@@ -234,7 +237,7 @@ function handleEvents() {
   const pos = () => ({ x: me.x, y: race.geom.py[sim.player.locIndex] + 0.4, z: me.z });
   for (const e of sim.drainEvents()) {
     const mine = e.isPlayer || e.racerId === 'player';
-    if (e.type === 'wallHit' && mine) { cam.addShake(0.6); audio.playCollision(0.6); fx.spawnSparks(pos(), 14); cars.get('player').onWallHit(0.5, sim.player.lateral > 0 ? 1 : -1, 0); }
+    if (e.type === 'wallHit' && mine) { cam.addShake(0.6); audio.playCollision(0.6); fx.spawnSparks(pos(), 14); race.debris.burst(pos(), me.vx, me.vz); cars.get('player').onWallHit(0.5, sim.player.lateral > 0 ? 1 : -1, 0); }
     else if (e.type === 'carHit') { if (Math.hypot(me.vx, me.vz) > 3) audio.playCollision(0.25); }
     else if (e.type === 'lap' && mine) { audio.playLap(); if (e.lapMs) hud.banner(`LAP ${fmtLap(e.lapMs)}`); }
     else if (e.type === 'checkpoint' && mine) { audio.playCheckpoint(); hud.banner('CHECKPOINT'); }
@@ -319,6 +322,7 @@ function draw(dt) {
   cam.update(dt || STEP, { x: c.x, y, z: c.z, yaw: c.yaw, speed: c.vLong, speedKph: t.speedKph, steer: c.steer, boosting: c.boosting, drifting: c.drifting });
   if (c.boosting) fx.spawnFire({ x: c.x - Math.sin(c.yaw) * 2.3, y: y + 0.4, z: c.z - Math.cos(c.yaw) * 2.3 }, { boost: true });
   world.update(dt, race.elapsed, cam.camera, { x: c.x, y, z: c.z });
+  race.debris.update(dt);
   fx.update(dt, race.elapsed, { speedKph: t.speedKph, boosting: c.boosting });
 
   const order = sim.ranking();

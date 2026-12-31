@@ -12,6 +12,7 @@
     "postinstall": "node tools/optimize-car.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.14.0",
     "@fontsource/orbitron": "^5.0.0",
     "@fontsource/rajdhani": "^5.0.0",
     "@gltf-transform/core": "^4.2.1",

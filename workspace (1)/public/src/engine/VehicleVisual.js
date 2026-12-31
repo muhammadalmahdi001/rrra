@@ -72,7 +72,10 @@ export class VehicleVisual {
     const body = this.ud?.bodyGroup;
     const speedN = Math.min(1, (s.speed || 0) / 85);
     const targetRoll = -(s.roll || 0) * 0.55 - (s.steer || 0) * speedN * 0.06;
-    const targetPitch = (s.pitch || 0) * 0.5;
+    // Nose lifts under acceleration and dives under braking.
+    const accel = dt > 0 ? ((s.speed || 0) - (this._lastSpeed ?? s.speed ?? 0)) / dt : 0;
+    this._lastSpeed = s.speed || 0;
+    const targetPitch = (s.pitch || 0) * 0.5 - THREE.MathUtils.clamp(accel * 0.003, -0.045, 0.035);
     this._roll = (this._roll || 0) + (targetRoll - (this._roll || 0)) * Math.min(1, dt * 7);
     this._pitch = (this._pitch || 0) + (targetPitch - (this._pitch || 0)) * Math.min(1, dt * 6);
     if (body) { body.rotation.z = this._roll; body.rotation.x = this._pitch; }

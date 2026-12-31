@@ -63,7 +63,9 @@ export function makeModelCar(def, custom, detailed) {
   holder.position.set(-mid.x * scale, -box.min.y * scale, -mid.z * scale);
 
   const group = new THREE.Group();
-  group.add(holder);
+  const bodyGroup = new THREE.Group(); // leans and dips without moving the wheels
+  bodyGroup.add(holder);
+  group.add(bodyGroup);
   group.updateMatrixWorld(true);
   const wheels = [];
   let radius = 0.34;
@@ -82,6 +84,7 @@ export function makeModelCar(def, custom, detailed) {
   }
   const find = (name) => [...own.values()].find((m) => m.name === name);
   group.userData = {
+    bodyGroup,
     dims: { ...def.specs.dims, wheelR: radius }, headMat: find('Headlight'), tailMat: find('Brakelight'),
   };
   return { group, wheels, materials: [...own.values()] };

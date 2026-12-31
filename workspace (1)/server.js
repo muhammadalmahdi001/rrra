@@ -108,6 +108,7 @@ export function createApp({ dbPath = DEFAULT_DB_PATH, db: injectedDb } = {}) {
   // Static frontend
   const publicDir = path.join(__dirname, 'public');
   app.use('/shared', express.static(path.join(__dirname, 'shared'), { etag: true, maxAge: 0 }));
+  app.use('/vendor/rapier', express.static(path.join(__dirname, 'node_modules/@dimforge/rapier3d-compat')));
   app.use(express.static(publicDir, { etag: true, maxAge: 0, extensions: ['html'] }));
 
   app.locals.db = db;
