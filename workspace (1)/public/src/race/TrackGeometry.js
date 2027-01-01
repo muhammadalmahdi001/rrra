@@ -1,6 +1,9 @@
 // APEX VELOCITY — Track spline sampling, projection and localisation.
 import * as THREE from 'three';
 
+const BLEND_M = 24; // metres over which banking eases in and out
+const smooth = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+
 export class TrackGeometry {
   constructor(trackDef) {
     this.def = trackDef;
@@ -144,6 +147,64 @@ export class TrackGeometry {
     if (s < 0) s += L; else if (s >= L) s -= L;
     // check neighbors along tangent for forward/backward accuracy
     return { index: i, s, lateral, along, y: this.py[i] };
+  }
+
+  // Road surface queries.
+  // `i` is a sample index and may be fractional (use s / spacing for smooth values).
+  // `lat` is the lateral offset in metres (+ = right).
+  // Optional track data:
+  //   ramps    [{start, end, height, lat, width}]  wedge rising from start to a lip at end
+  //   banks    [{start, end, angle}]               angle in radians, + = left edge raised
+  //   surfaces [{start, end, kind}]                surface name override
+  // start/end are lap fractions; start > end wraps past the line.
+
+  /** Metres into a range and its total length at sample i, or null if outside. */
+  spanAt(i, range) {
+    const u = (this.wrapS(i * this.spacing)) / this.length;
+    const len = (range.end - range.start + 1) % 1;
+    const into = (u - range.start + 1) % 1;
+    if (into > len) return null;
+    return { into: into * this.length, len: len * this.length };
+  }
+
+  /** Ramp under this point, or null. */
+  rampAt(i, lat = 0) {
+    for (const r of this.def.ramps || []) {
+      if (Math.abs(lat - (r.lat || 0)) > (r.width ?? this.width) / 2) continue;
+      const span = this.spanAt(i, r);
+      if (span) return { ramp: r, t: span.len > 0 ? span.into / span.len : 0 };
+    }
+    return null;
+  }
+
+  /** Road bank angle in radians. Positive raises the left edge (favours right turns). */
+  bankAt(i) {
+    for (const b of this.def.banks || []) {
+      const span = this.spanAt(i, b);
+      if (!span) continue;
+      const blend = Math.min(BLEND_M, span.len / 2) || 1;
+      return b.angle * smooth(span.into / blend) * smooth((span.len - span.into) / blend);
+    }
+    return 0;
+  }
+
+  /** World height of the road surface, including slope, banking and ramps. */
+  heightAt(i, lat = 0) {
+    const f = this.wrapS(i * this.spacing) / this.spacing;
+    const i0 = Math.floor(f) % this.count;
+    const i1 = (i0 + 1) % this.count;
+    const base = this.py[i0] + (this.py[i1] - this.py[i0]) * (f - Math.floor(f));
+    const hit = this.rampAt(i, lat);
+    return base - lat * Math.tan(this.bankAt(i)) + (hit ? hit.ramp.height * hit.t : 0);
+  }
+
+  /** Surface name: 'ramp', a `surfaces` override, or 'asphalt'. */
+  surfaceAt(i, lat = 0) {
+    if (this.rampAt(i, lat)) return 'ramp';
+    for (const z of this.def.surfaces || []) {
+      if (this.spanAt(i, z)) return z.kind;
+    }
+    return 'asphalt';
   }
 
   /** Iterate all samples for building meshes. */
