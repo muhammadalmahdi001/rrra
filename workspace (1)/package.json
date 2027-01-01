@@ -9,7 +9,7 @@
     "dev": "node server.js",
     "test:smoke": "node tests/smoke-api.mjs",
     "test:e2e": "node tests/e2e.mjs",
-    "postinstall": "node tools/optimize-car.mjs"
+    "postinstall": "node server/postinstall.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",

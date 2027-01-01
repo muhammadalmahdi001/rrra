@@ -45,6 +45,11 @@ if (fs.existsSync(path.join(stage, 'fetch-car.mjs'))) {
   }
 }
 
+// The server serves the debris physics from node_modules; the app needs its own copy.
+const rapier = path.join(www, 'vendor/rapier');
+fs.mkdirSync(rapier, { recursive: true });
+fs.copyFileSync(path.join(androidDir, 'node_modules/@dimforge/rapier3d-compat/rapier.es.js'), path.join(rapier, 'rapier.es.js'));
+
 // Overlays: android/overlay/<name>/ is copied to www/android/<name>/.
 // Its index.css loads after the game's CSS; its index.js runs before src/main.js.
 const overlayRoot = path.join(androidDir, 'overlay');
