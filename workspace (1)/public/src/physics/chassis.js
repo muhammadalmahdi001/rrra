@@ -2,7 +2,7 @@
 // Wraps the physics and race classes, like feel/handling.js. No DOM use (runs in Node).
 // Conventions: car.y = metres above the road centreline (ramps and banking included, so it can be
 // negative); pitch + = nose up; roll + = right side down; wheels are FL, FR, RL, RR.
-// geom.heightAt(i, lat) is world height and takes a fractional i; bank + = left edge raised.
+// geom.surfaceY(i, lat) is world height of the road surface (fractional i); bank + = left edge raised.
 import { VehiclePhysics } from './VehiclePhysics.js';
 import { RaceSimulation } from '../race/RaceSimulation.js';
 import { stuntNitro } from '../feel/stunts.js';
@@ -31,8 +31,8 @@ function ground(track, s, lat) {
   if (!track) return { road: 0, up: 0 };
   const { geom, def } = track;
   const road = geom.pointAtS(s).y;
-  if (!geom.heightAt) return { road, up: rampHeight(def, geom.length, s, lat) };
-  return { road, up: geom.heightAt(geom.wrapS(s) / geom.spacing, lat) - road };
+  if (!geom.surfaceY) return { road, up: rampHeight(def, geom.length, s, lat) };
+  return { road, up: geom.surfaceY(geom.wrapS(s) / geom.spacing, lat) - road };
 }
 
 function resetChassis(car) {
@@ -89,14 +89,14 @@ function takeOff(car, input, split, drop) {
   const dir = kind === 'barrelRoll' ? Math.sign(split) : Math.sign(input.steer || -slide || 1);
   const rate = kind ? TAU / (t * 0.92) : 0;
   // A flat spin turns once more or less than a full circle, so that it ends pointing where the car travels.
-  const spin = kind === 'flatSpin' ? (rate * (dir * TAU + slide)) / TAU : 0;
-  car.air = { time: 0, kind, dir, angle: 0, rate, spin, pitch: car.pitch, roll: car.roll, yawRate: clamp(car.yawRate, -0.6, 0.6) };
+  const turn = kind === 'flatSpin' ? dir * TAU + slide : 0;
+  car.air = { time: 0, kind, dir, angle: 0, rate, turn, pitch: car.pitch, roll: car.roll, yawRate: clamp(car.yawRate, -0.6, 0.6) };
   car.stunt = kind ? { kind, progress: 0 } : null;
   car.airborne = true;
   car.chassisEvents.push({ type: 'jump' });
 }
 
-function fly(car, dt, input) {
+function fly(car, dt, input, height) {
   const a = car.air;
   a.time += dt;
   car.nitro = Math.min(100, car.nitro + 8 * dt);
@@ -108,8 +108,14 @@ function fly(car, dt, input) {
     a.roll += (input.steer || 0) * 0.6 * dt;
     a.roll *= Math.exp(-1.2 * dt);
   }
+  a.yawRate *= Math.exp(-0.6 * dt); // steering rotation dies away in the air
   if (a.kind) {
-    a.angle = Math.min(TAU, a.angle + a.rate * dt);
+    // The take-off estimate of airtime can be long, so speed up if the ground is closer than expected.
+    const left = (car.vy + Math.sqrt(car.vy * car.vy + 2 * G * Math.max(0, height))) / G;
+    const rate = clamp((TAU - a.angle) / Math.max(0.05, left * 0.85), a.rate, a.rate * 2);
+    const before = a.angle;
+    a.angle = Math.min(TAU, a.angle + rate * dt);
+    car.yaw += (a.turn * (a.angle - before)) / TAU;
     car.stunt.progress = a.angle / TAU;
   }
   car.pitch = a.pitch + (a.kind === 'flip' ? a.angle : 0);
@@ -157,7 +163,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
     return ground(track, s + (n < 2 ? 0.5 : -0.5) * this.wheelbase, lat + side).up;
   });
 
-  const bankDrop = geom?.heightAt ? Math.tan(bank) * this.halfWidth * 1.7 : 0;
+  const bankDrop = geom?.surfaceY ? Math.tan(bank) * this.halfWidth * 1.7 : 0;
   const before = { x: this.x, z: this.z, vx: this.vx, vz: this.vz, yaw: this.yaw };
   // Load on the front axle sharpens turn-in; banking adds grip when turning into it.
   const transfer = clamp(1 + (this.frontShare - 0.5) * 0.35, 0.95, 1.06);
@@ -173,8 +179,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
     this.x = before.x + this.vx * dt;
     this.z = before.z + this.vz * dt;
     this.yawRate = this.air.yawRate;
-    const spinning = this.air.kind === 'flatSpin';
-    this.yaw = before.yaw + (spinning ? (this.air.angle < TAU ? this.air.spin : 0) : this.air.yawRate) * dt;
+    this.yaw = before.yaw + (this.air.kind === 'flatSpin' ? 0 : this.air.yawRate) * dt;
     this.vLong = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
     this.vLat = this.vx * Math.cos(this.yaw) - this.vz * Math.sin(this.yaw);
     this.drifting = false;
@@ -204,7 +209,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
   } else {
     this.alt = free;
     this.vy = vy;
-    fly(this, dt, input);
+    fly(this, dt, input, free - floor);
     if (free <= floor && this.vy <= slopeSpeed) {
       const fall = slopeSpeed - this.vy;
       this.alt = floor;

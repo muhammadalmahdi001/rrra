@@ -5,6 +5,7 @@ import { VEHICLES, TRACKS, WEATHER } from '../shared/catalog.js';
 import { getEffectiveSpec } from '../shared/logic.js';
 import { VehiclePhysics } from '../public/src/physics/VehiclePhysics.js';
 import { TrackGeometry } from '../public/src/race/TrackGeometry.js';
+import { buildExtras } from '../public/src/race/trackExtras.js';
 import { buildRacingLine } from '../public/src/ai/RaceLine.js';
 import { RaceSimulation } from '../public/src/race/RaceSimulation.js';
 import { normalizeRaceConfig, buildSimulationOptions } from '../public/src/race/RaceSetup.js';
@@ -60,14 +61,33 @@ assert(spin.events.some((e) => e.kind === 'flatSpin'), 'flat spin');
 const roll = jump({ ...ramp, lat: -1.5, width: 3 }, { throttle: 0.6 });
 assert(roll.events.some((e) => e.kind === 'barrelRoll'), 'barrel roll ' + JSON.stringify(roll.events));
 
-// A banked, elevated road using world heights (as TrackGeometry.heightAt does): no false jumps.
+// A banked, elevated road using world heights (as TrackGeometry.surfaceY does): no false jumps.
 {
   const c = new VehiclePhysics(getEffectiveSpec('falcon_gt', {}));
-  const geom = { ...flat(ramp).geom, pointAtS: () => ({ y: 30 }), bankAt: () => 0.3, heightAt: (i, lat) => 30 - lat * Math.tan(0.3) };
+  const geom = { ...flat(ramp).geom, pointAtS: () => ({ y: 30 }), bankAt: () => 0.3, surfaceY: (i, lat) => 30 - lat * Math.tan(0.3) };
   c.vz = 40; c.vLong = 40;
   drive(c, 2, { throttle: 0.5 }, () => { c.track = { geom, def: {}, s: c.z, lat: 3, index: 0 }; });
   assert(!c.airborne && !c.chassisEvents.length, 'banking caused a jump');
   assert(Math.abs(c.y + 3 * Math.tan(0.3)) < 0.01 && Math.abs(c.roll - 0.3) < 0.02, `bank y=${c.y} roll=${c.roll}`);
+}
+
+// The real tracks: cars stay on the visible road, hills included, and land their jumps.
+for (const def of TRACKS) {
+  const trackDef = { ...def };
+  const geom = new TrackGeometry(trackDef);
+  Object.assign(trackDef, buildExtras(geom));
+  const config = normalizeRaceConfig({ trackId: def.id, mode: 'race', difficulty: 'pro', vehicleId: 'falcon_gt', weather: def.weather[0], seed: 1 });
+  const sim = new RaceSimulation({ ...buildSimulationOptions(config, { upgrades: {}, color: '#fff' }), trackDef, geom, line: buildRacingLine(geom), mode: 'race', laps: 3, weather: WEATHER[config.weather], seed: 1 });
+  sim.start();
+  let jumps = 0, bad = 0, low = 0, high = 0;
+  for (let t = 0; t < 120; t += DT) {
+    sim.step(DT);
+    for (const e of sim.drainEvents()) { if (e.type === 'jump') jumps++; if (e.type === 'land' && e.bad) bad++; }
+    for (const r of sim.racers) { low = Math.min(low, r.car.y); high = Math.max(high, r.car.y); }
+  }
+  assert(low > -0.5 && high < 5, `${def.id}: car height ${low.toFixed(1)} to ${high.toFixed(1)} m from the road`);
+  assert(bad <= Math.max(2, jumps * 0.15), `${def.id}: ${bad} bad landings in ${jumps} jumps`);
+  console.log(`${def.id.padEnd(10)} real track: jumps=${jumps} bad=${bad} y=${low.toFixed(1)}..${high.toFixed(1)}`);
 }
 
 // Same result however the frames arrive, using the game's fixed 1/120 s step.
