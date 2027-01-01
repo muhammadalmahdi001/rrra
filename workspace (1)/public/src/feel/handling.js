@@ -4,6 +4,10 @@ import { Input } from '../input/Input.js';
 import { VehiclePhysics } from '../physics/VehiclePhysics.js';
 import { RaceSimulation } from '../race/RaceSimulation.js';
 import '../physics/chassis.js';
+import '../physics/boost.js';
+import '../physics/axles.js';
+import '../race/combat.js';
+import '../ai/airDriver.js';
 
 export const tuning = { sensitivity: 1 };
 
