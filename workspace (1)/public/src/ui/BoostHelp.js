@@ -5,13 +5,15 @@ const TEXT = [
 ];
 
 function add() {
-  for (const node of document.querySelectorAll('p, div, span, small')) {
-    const holds = [...node.childNodes].some((c) => c.textContent.includes('Keyboard:'));
-    if (!holds || node.querySelector('[data-boost-help]') || node.closest('[data-boost-help]')) continue;
+  if (document.querySelector('[data-boost-help]')) return;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.textContent.includes('Keyboard:')) continue;
     const help = document.createElement('div');
     help.dataset.boostHelp = '1';
     for (const line of TEXT) help.append(Object.assign(document.createElement('p'), { textContent: line }));
-    node.append(help);
+    node.parentElement.after(help);
     return;
   }
 }
