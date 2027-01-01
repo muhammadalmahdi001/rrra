@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDatabase, DEFAULT_DB_PATH, currentSchemaVersion } from './server/db.js';
 import * as store from './server/store.js';
+import { mountStunts } from './server/stunts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -94,6 +95,8 @@ export function createApp({ dbPath = DEFAULT_DB_PATH, db: injectedDb } = {}) {
     if (!snapshot) throw new store.ApiError(404, 'No save snapshot found');
     ok(res, { save: snapshot });
   });
+
+  mountStunts(app, db, getPlayerId);
 
   // API 404 + error handler
   app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'API endpoint not found' }));

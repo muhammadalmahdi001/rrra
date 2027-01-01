@@ -8,9 +8,11 @@ import { StuntTracker } from './stunts.js';
 import { Awareness } from './awareness.js';
 import { StuntFeed } from '../ui/StuntFeed.js';
 import { Proximity } from '../ui/Proximity.js';
+import { watchMenu } from '../ui/StuntBoard.js';
 import { startPerfMeter } from '../ui/PerfMeter.js';
 import { rumbleFor } from '../input/haptics.js';
 import { options, watchSettings } from '../state/options.js';
+import { RunRecorder } from '../state/RunRecorder.js';
 
 const emit = RaceSimulation.prototype.emit;
 RaceSimulation.prototype.emit = function (type, data) {
@@ -22,6 +24,7 @@ const tracker = new StuntTracker();
 const feed = new StuntFeed();
 const proximity = new Proximity();
 let awareness = new Awareness();
+let recorder = null;
 let current = null;
 
 function follow(sim) {
@@ -29,6 +32,7 @@ function follow(sim) {
   current = sim;
   tracker.reset();
   awareness = new Awareness();
+  recorder = new RunRecorder(sim.geom?.def?.id);
   feed.clear();
   proximity.hide();
 }
@@ -44,15 +48,18 @@ RaceSimulation.prototype.step = function (dt) {
   else proximity.hide();
 };
 
-function saveBest(sim) {
+async function finishRun(sim) {
+  const popup = (label) => options.popups && feed.show({ label, points: tracker.score, combo: 1 }, tracker.score);
   const key = `apex.stunts.${sim.geom?.def?.id || 'track'}`;
   try {
-    if (tracker.score <= Number(localStorage.getItem(key) || 0)) return;
-    localStorage.setItem(key, String(tracker.score));
-    if (options.popups) feed.show({ label: 'NEW BEST SCORE', points: tracker.score, combo: 1 }, tracker.score);
+    if (tracker.score > Number(localStorage.getItem(key) || 0)) {
+      localStorage.setItem(key, String(tracker.score));
+      popup('NEW BEST SCORE');
+    }
   } catch {
     /* storage blocked */
   }
+  for (const award of await recorder.submit(tracker)) popup(`AWARD: ${award.name}`);
 }
 
 const drainEvents = RaceSimulation.prototype.drainEvents;
@@ -62,8 +69,9 @@ RaceSimulation.prototype.drainEvents = function () {
   for (const event of events) {
     if (!(event.isPlayer || event.racerId === 'player')) continue;
     rumbleFor(event);
+    recorder.note(event);
     for (const popup of tracker.handle(event)) if (options.popups) feed.show(popup, tracker.score);
-    if (event.type === 'finish') saveBest(this);
+    if (event.type === 'finish') finishRun(this);
   }
   return events;
 };
@@ -78,6 +86,7 @@ RenderPipeline.prototype.render = function (scene, camera) {
 watchSettings((name, on) => {
   if (name === 'popups' && !on) feed.clear();
 });
+watchMenu();
 
 if (new URLSearchParams(location.search).has('perf')) {
   startPerfMeter(() => window.__game?.store?.settings?.quality || 'current');
