@@ -3,6 +3,7 @@
 import { Input } from '../input/Input.js';
 import { VehiclePhysics } from '../physics/VehiclePhysics.js';
 import { RaceSimulation } from '../race/RaceSimulation.js';
+import '../physics/chassis.js';
 
 export const tuning = { sensitivity: 1 };
 
@@ -97,7 +98,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
     this.vz += fz * push * dt;
   }
 
-  if (this.human && input.handbrake && speed > 10 && this.vLong > 0) {
+  if (this.human && !this.airborne && input.handbrake && speed > 10 && this.vLong > 0) {
     // Hold speed through the slide while on the throttle.
     if (input.throttle > 0.1 && speed < this.topSpeedMs * 0.9) {
       this.vx += (this.vx / speed) * 4 * dt;
@@ -129,7 +130,7 @@ RaceSimulation.prototype.step = function step(dt) {
 
   const { car, input, locIndex } = this.player;
   const coasting = Math.abs(input.steer || 0) < 0.05 && !input.handbrake;
-  if (coasting && !car.align && car.vLong > 6) {
+  if (coasting && !car.airborne && !car.align && car.vLong > 6) {
     const error = wrap(this.geom.yaw[locIndex] - car.yaw);
     if (Math.abs(error) < 0.45) {
       const turn = error * Math.min(1, 1.6 * dt);
