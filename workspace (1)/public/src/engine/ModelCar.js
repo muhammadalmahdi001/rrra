@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FINISHES } from '../../../shared/catalog.js';
+import { updateSurfaceFX } from './SurfaceFX.js';
 
 const templates = {};
 
@@ -108,6 +109,7 @@ function addHeadlightBeam(group, nose) {
     const night = !!fog && fog.getHexString() !== '05070d' && // the garage
       fog.r * 0.2126 + fog.g * 0.7152 + fog.b * 0.0722 < 0.05;
     beam.intensity = night && group.userData.headlightsOn !== false ? 80 : 0;
+    updateSurfaceFX(renderer, scene, group);
   };
   group.traverse((o) => { if (o.isMesh) o.onBeforeRender = update; });
 }
