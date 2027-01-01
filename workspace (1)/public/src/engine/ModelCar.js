@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { FINISHES } from '../../../shared/catalog.js';
+import { updateSurfaceFX } from './SurfaceFX.js';
 
 const templates = {};
 
@@ -18,6 +20,7 @@ export function makeModelCar(def, custom, detailed) {
   const own = new Map();
   const paint = new THREE.Color(custom.paint || def.paint);
   const rimColor = new THREE.Color(custom.rimColor || '#c0c7d0');
+  const finish = FINISHES.find((f) => f.id === custom.finish) || FINISHES.find((f) => f.id === 'metallic');
   const hidden = [];
   const wheelNodes = [];
   model.traverse((o) => {
@@ -35,6 +38,10 @@ export function makeModelCar(def, custom, detailed) {
         m.color.copy(paint);
         if (/^Paint 2/.test(src.name)) m.color.multiplyScalar(0.35);
         m.iridescence = 0;
+        const { roughness, metalness, clearcoat, clearcoatRoughness } = finish;
+        Object.assign(m, { roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity: finish.env });
+        m.roughnessMap = m.metalnessMap = null;
+        if (finish.carbon) m.color.multiplyScalar(0.55);
       }
       // These carry the Khronos logo, a trademark the model licence does not cover.
       if (/^(Rim|Brake$|Mirror|Hardware|License)/.test(src.name)) m.map = null;
@@ -87,5 +94,22 @@ export function makeModelCar(def, custom, detailed) {
     bodyGroup,
     dims: { ...def.specs.dims, wheelR: radius }, headMat: find('Headlight'), tailMat: find('Brakelight'),
   };
+  if (detailed) addHeadlightBeam(group, def.specs.dims.length / 2);
   return { group, wheels, materials: [...own.values()] };
+}
+
+// One beam on the player's car, lit only where the fog colour says it is night.
+function addHeadlightBeam(group, nose) {
+  const beam = new THREE.SpotLight(0xeaf2ff, 0, 60, 0.5, 0.6, 1.2);
+  beam.position.set(0, 0.7, nose);
+  beam.target.position.set(0, 0, nose + 18);
+  group.add(beam, beam.target);
+  const update = (renderer, scene) => {
+    const fog = scene.fog?.color;
+    const night = !!fog && fog.getHexString() !== '05070d' && // the garage
+      fog.r * 0.2126 + fog.g * 0.7152 + fog.b * 0.0722 < 0.05;
+    beam.intensity = night && group.userData.headlightsOn !== false ? 80 : 0;
+    updateSurfaceFX(renderer, scene, group);
+  };
+  group.traverse((o) => { if (o.isMesh) o.onBeforeRender = update; });
 }

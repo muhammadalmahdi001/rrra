@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { QUALITY_PRESETS, QUALITY_ORDER } from '../config.js';
@@ -66,7 +67,7 @@ export class RenderPipeline {
   _buildPost(qualityId) {
     const q = QUALITY_PRESETS[qualityId];
     if (this.composer) { try { this.composer.dispose(); } catch { /* ignore */ } this.composer = null; }
-    this.bloomPass = null; this.outputPass = null; this.renderPass = null;
+    this.bloomPass = null; this.outputPass = null; this.renderPass = null; this.aoPass = null;
     if (!q.bloom) return;
     const size = this.renderer.getSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(Math.max(2, size.x), Math.max(2, size.y), {
@@ -78,6 +79,15 @@ export class RenderPipeline {
     const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     renderPass.enabled = false;
     composer.addPass(renderPass);
+    // Contact shadows under cars and scenery. `ao` comes from feel/quality.js.
+    if (q.ao) {
+      const ao = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), size.x, size.y);
+      ao.updateGtaoMaterial({ radius: 0.6, thickness: 1, distanceFallOff: 1 });
+      ao.blendIntensity = 0.85;
+      ao.enabled = false;
+      composer.addPass(ao);
+      this.aoPass = ao;
+    }
     const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), q.bloomStrength, 0.62, 0.78);
     composer.addPass(bloom);
     this.speedPass = new ShaderPass(SpeedShader);
@@ -129,8 +139,9 @@ export class RenderPipeline {
       if (this.renderPass.scene !== scene) this.renderPass.scene = scene;
       if (this.renderPass.camera !== camera) this.renderPass.camera = camera;
       this.renderPass.enabled = true;
+      if (this.aoPass) { this.aoPass.scene = scene; this.aoPass.camera = camera; this.aoPass.enabled = true; }
       // No blur below 90 km/h; full strength from 290 km/h.
-      this.speedPass.uniforms.amount.value = THREE.MathUtils.clamp((this.speedKph - 90) / 200, 0, 1) * 0.09;
+      this.speedPass.uniforms.amount.value = q.motionBlur === false ? 0 : THREE.MathUtils.clamp((this.speedKph - 90) / 200, 0, 1) * 0.09;
       this.composer.render();
     } else {
       this.renderer.render(scene, camera);
