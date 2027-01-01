@@ -60,6 +60,16 @@ assert(spin.events.some((e) => e.kind === 'flatSpin'), 'flat spin');
 const roll = jump({ ...ramp, lat: -1.5, width: 3 }, { throttle: 0.6 });
 assert(roll.events.some((e) => e.kind === 'barrelRoll'), 'barrel roll ' + JSON.stringify(roll.events));
 
+// A banked, elevated road using world heights (as TrackGeometry.heightAt does): no false jumps.
+{
+  const c = new VehiclePhysics(getEffectiveSpec('falcon_gt', {}));
+  const geom = { ...flat(ramp).geom, pointAtS: () => ({ y: 30 }), bankAt: () => 0.3, heightAt: (i, lat) => 30 - lat * Math.tan(0.3) };
+  c.vz = 40; c.vLong = 40;
+  drive(c, 2, { throttle: 0.5 }, () => { c.track = { geom, def: {}, s: c.z, lat: 3, index: 0 }; });
+  assert(!c.airborne && !c.chassisEvents.length, 'banking caused a jump');
+  assert(Math.abs(c.y + 3 * Math.tan(0.3)) < 0.01 && Math.abs(c.roll - 0.3) < 0.02, `bank y=${c.y} roll=${c.roll}`);
+}
+
 // Same result however the frames arrive, using the game's fixed 1/120 s step.
 const positions = [30, 60, 144].map((fps) => {
   const c = new VehiclePhysics(getEffectiveSpec('falcon_gt', {}));

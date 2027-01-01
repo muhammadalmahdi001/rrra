@@ -1,7 +1,8 @@
 // Agent 2: suspension, weight transfer, jumps, banking, surfaces, stunts and nitro rewards.
 // Wraps the physics and race classes, like feel/handling.js. No DOM use (runs in Node).
-// Conventions: car.y = metres above the road; pitch + = nose up; roll + = right side down;
-// bank + = right side lower; geom.heightAt = height above the road; wheels are FL, FR, RL, RR.
+// Conventions: car.y = metres above the road centreline (ramps and banking included, so it can be
+// negative); pitch + = nose up; roll + = right side down; wheels are FL, FR, RL, RR.
+// geom.heightAt(i, lat) is world height and takes a fractional i; bank + = left edge raised.
 import { VehiclePhysics } from './VehiclePhysics.js';
 import { RaceSimulation } from '../race/RaceSimulation.js';
 import { stuntNitro } from '../feel/stunts.js';
@@ -25,16 +26,13 @@ function rampHeight(def, length, s, lat) {
   return h;
 }
 
-/** Road altitude and height of any ramp above it at (s, lat). */
+/** Centreline altitude and the height of the driving surface relative to it at (s, lat). */
 function ground(track, s, lat) {
   if (!track) return { road: 0, up: 0 };
   const { geom, def } = track;
   const road = geom.pointAtS(s).y;
   if (!geom.heightAt) return { road, up: rampHeight(def, geom.length, s, lat) };
-  const f = geom.wrapS(s) / geom.spacing;
-  const i = Math.floor(f) % geom.count, t = f - Math.floor(f);
-  const a = geom.heightAt(i, lat) || 0, b = geom.heightAt((i + 1) % geom.count, lat) || 0;
-  return { road, up: a + (b - a) * t };
+  return { road, up: geom.heightAt(geom.wrapS(s) / geom.spacing, lat) - road };
 }
 
 function resetChassis(car) {
@@ -159,6 +157,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
     return ground(track, s + (n < 2 ? 0.5 : -0.5) * this.wheelbase, lat + side).up;
   });
 
+  const bankDrop = geom?.heightAt ? Math.tan(bank) * this.halfWidth * 1.7 : 0;
   const before = { x: this.x, z: this.z, vx: this.vx, vz: this.vz, yaw: this.yaw };
   // Load on the front axle sharpens turn-in; banking adds grip when turning into it.
   const transfer = clamp(1 + (this.frontShare - 0.5) * 0.35, 0.95, 1.06);
@@ -199,7 +198,8 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
       // On the ground the car follows the surface. Keep a short memory of its climb rate.
       this.alt = floor;
       this.vy += (slopeSpeed - this.vy) * Math.min(1, 25 * dt);
-      this.split = (heights[0] + heights[2] - heights[1] - heights[3]) / 2;
+      // Left-to-right height difference from ramps alone: banking must not start a barrel roll.
+      this.split = (heights[0] + heights[2] - heights[1] - heights[3]) / 2 - bankDrop;
     }
   } else {
     this.alt = free;
@@ -213,7 +213,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
     }
   }
   this.lastFloor = floor;
-  this.y = Math.max(0, this.alt - here.road);
+  this.y = this.alt - here.road;
 
   const ax = this.airborne ? 0 : clamp(this.longAccelSmooth, -14, 14);
   const ay = this.airborne ? 0 : clamp(this.latAccelSmooth, -14, 14);
@@ -222,7 +222,7 @@ VehiclePhysics.prototype.step = function step(dt, input = {}, env = {}) {
   if (!this.airborne) {
     const slope = Math.atan2(heights[0] + heights[1] - heights[2] - heights[3], this.wheelbase * 2);
     this.pitch = this.body.pitch + slope;
-    this.roll = this.body.roll + bank + Math.atan2(this.split || 0, this.halfWidth * 1.7);
+    this.roll = this.body.roll + Math.atan2((this.split || 0) + bankDrop, this.halfWidth * 1.7);
   }
   const spin = this.vLong / this.wheelRadius;
   this.wheels.forEach((w, n) => { w.spin = spin * (n > 1 ? 1 + this.wheelSpin * 0.5 : 1); });
