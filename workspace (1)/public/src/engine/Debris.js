@@ -1,5 +1,7 @@
 // Crash debris simulated with Rapier. The game still runs if Rapier cannot load.
 import * as THREE from 'three';
+import { Roadside } from './Roadside.js';
+import '../audio/WorldAudio.js';
 
 let RAPIER = null;
 const ready = import('/vendor/rapier/rapier.es.js')
@@ -10,6 +12,7 @@ export class Debris {
   constructor(scene) {
     this.scene = scene;
     this.pieces = [];
+    this.roadside = new Roadside(scene);
     this.geo = new THREE.BoxGeometry(0.28, 0.07, 0.18);
     this.mat = new THREE.MeshStandardMaterial({ color: 0x22252b, metalness: 0.7, roughness: 0.4 });
     ready.then(() => {
@@ -44,6 +47,7 @@ export class Debris {
   }
 
   update(dt) {
+    this.roadside.update(dt, this);
     if (!this.world || !this.pieces.length) return;
     this.world.timestep = Math.min(dt, 1 / 30);
     this.world.step();
@@ -58,6 +62,7 @@ export class Debris {
 
   dispose() {
     this.disposed = true;
+    this.roadside.dispose();
     while (this.pieces.length) this.remove(0);
     this.geo.dispose();
     this.mat.dispose();
