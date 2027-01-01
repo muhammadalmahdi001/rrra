@@ -93,5 +93,21 @@ export function makeModelCar(def, custom, detailed) {
     bodyGroup,
     dims: { ...def.specs.dims, wheelR: radius }, headMat: find('Headlight'), tailMat: find('Brakelight'),
   };
+  if (detailed) addHeadlightBeam(group, def.specs.dims.length / 2);
   return { group, wheels, materials: [...own.values()] };
+}
+
+// One beam on the player's car, lit only where the fog colour says it is night.
+function addHeadlightBeam(group, nose) {
+  const beam = new THREE.SpotLight(0xeaf2ff, 0, 60, 0.5, 0.6, 1.2);
+  beam.position.set(0, 0.7, nose);
+  beam.target.position.set(0, 0, nose + 18);
+  group.add(beam, beam.target);
+  const update = (renderer, scene) => {
+    const fog = scene.fog?.color;
+    const night = !!fog && fog.getHexString() !== '05070d' && // the garage
+      fog.r * 0.2126 + fog.g * 0.7152 + fog.b * 0.0722 < 0.05;
+    beam.intensity = night && group.userData.headlightsOn !== false ? 80 : 0;
+  };
+  group.traverse((o) => { if (o.isMesh) o.onBeforeRender = update; });
 }
