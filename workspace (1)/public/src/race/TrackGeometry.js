@@ -188,14 +188,19 @@ export class TrackGeometry {
     return 0;
   }
 
-  /** World height of the road surface, including slope, banking and ramps. */
+  /** Height above the road centreline from ramps. Banking is reported by bankAt only. */
   heightAt(i, lat = 0) {
+    const hit = this.rampAt(i, lat);
+    return hit ? hit.ramp.height * hit.t : 0;
+  }
+
+  /** World altitude of the drawn surface (slope, banking and ramps), for placing objects. */
+  surfaceY(i, lat = 0) {
     const f = this.wrapS(i * this.spacing) / this.spacing;
     const i0 = Math.floor(f) % this.count;
     const i1 = (i0 + 1) % this.count;
     const base = this.py[i0] + (this.py[i1] - this.py[i0]) * (f - Math.floor(f));
-    const hit = this.rampAt(i, lat);
-    return base - lat * Math.tan(this.bankAt(i)) + (hit ? hit.ramp.height * hit.t : 0);
+    return base - lat * Math.tan(this.bankAt(i)) + this.heightAt(i, lat);
   }
 
   /** Surface name: 'ramp', a `surfaces` override, or 'asphalt'. */
