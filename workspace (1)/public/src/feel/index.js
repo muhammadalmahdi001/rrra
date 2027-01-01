@@ -3,9 +3,14 @@ import './handling.js';
 import './effects.js';
 import './quality.js';
 import { RaceSimulation } from '../race/RaceSimulation.js';
+import { RenderPipeline } from '../engine/Renderer.js';
 import { StuntTracker } from './stunts.js';
+import { Awareness } from './awareness.js';
 import { StuntFeed } from '../ui/StuntFeed.js';
+import { Proximity } from '../ui/Proximity.js';
 import { startPerfMeter } from '../ui/PerfMeter.js';
+import { rumbleFor } from '../input/haptics.js';
+import { options, watchSettings } from '../state/options.js';
 
 const emit = RaceSimulation.prototype.emit;
 RaceSimulation.prototype.emit = function (type, data) {
@@ -13,27 +18,66 @@ RaceSimulation.prototype.emit = function (type, data) {
   return emit.call(this, type, data);
 };
 
-// Stunt scoring for the player, fed from the same events main.js consumes.
 const tracker = new StuntTracker();
-let feed = null;
-let scored = null;
+const feed = new StuntFeed();
+const proximity = new Proximity();
+let awareness = new Awareness();
+let current = null;
+
+function follow(sim) {
+  if (current === sim) return;
+  current = sim;
+  tracker.reset();
+  awareness = new Awareness();
+  feed.clear();
+  proximity.hide();
+}
+
+const step = RaceSimulation.prototype.step;
+RaceSimulation.prototype.step = function (dt) {
+  step.call(this, dt);
+  follow(this);
+  if (!this.started || this.playerDone || this.freeDrive) return proximity.hide();
+  const { events, warnings } = awareness.update(dt, this.player, this.racers);
+  for (const { type, ...data } of events) this.emit(type, { ...data, isPlayer: true });
+  if (options.proximity) proximity.update(warnings);
+  else proximity.hide();
+};
+
+function saveBest(sim) {
+  const key = `apex.stunts.${sim.geom?.def?.id || 'track'}`;
+  try {
+    if (tracker.score <= Number(localStorage.getItem(key) || 0)) return;
+    localStorage.setItem(key, String(tracker.score));
+    if (options.popups) feed.show({ label: 'NEW BEST SCORE', points: tracker.score, combo: 1 }, tracker.score);
+  } catch {
+    /* storage blocked */
+  }
+}
+
 const drainEvents = RaceSimulation.prototype.drainEvents;
 RaceSimulation.prototype.drainEvents = function () {
   const events = drainEvents.call(this);
-  if (scored !== this) {
-    scored = this;
-    tracker.reset();
-    feed?.clear();
-  }
+  follow(this);
   for (const event of events) {
     if (!(event.isPlayer || event.racerId === 'player')) continue;
-    for (const popup of tracker.handle(event)) {
-      feed ||= new StuntFeed();
-      feed.show(popup, tracker.score);
-    }
+    rumbleFor(event);
+    for (const popup of tracker.handle(event)) if (options.popups) feed.show(popup, tracker.score);
+    if (event.type === 'finish') saveBest(this);
   }
   return events;
 };
+
+// The speed blur follows speedKph, so a still value turns it off.
+const render = RenderPipeline.prototype.render;
+RenderPipeline.prototype.render = function (scene, camera) {
+  if (!options.speedBlur) this.speedKph = 0;
+  return render.call(this, scene, camera);
+};
+
+watchSettings((name, on) => {
+  if (name === 'popups' && !on) feed.clear();
+});
 
 if (new URLSearchParams(location.search).has('perf')) {
   startPerfMeter(() => window.__game?.store?.settings?.quality || 'current');

@@ -1,8 +1,13 @@
-// Scores jumps, landings, stunts and smashes. Pure logic: runs in the browser and in Node.
+// Scores jumps, landings, stunts, passes and smashes. Pure logic: runs in the browser and in Node.
 const STUNTS = {
   barrelRoll: { label: 'BARREL ROLL', points: 600, nitro: 0.25 },
   flatSpin: { label: 'FLAT SPIN', points: 450, nitro: 0.2 },
   flip: { label: 'FLIP', points: 700, nitro: 0.3 },
+};
+const DRIVING = {
+  smash: { label: 'SMASH', points: 50 },
+  nearMiss: { label: 'NEAR MISS', points: 150 },
+  overtake: { label: 'OVERTAKE', points: 250 },
 };
 const COMBO_WINDOW = 3.5;
 const MAX_COMBO = 5;
@@ -44,7 +49,12 @@ export class StuntTracker {
       if (STUNTS[event.kind]) this.pending.push(STUNTS[event.kind]);
       return [];
     }
-    if (event.type === 'smash') return [this.award('SMASH', 50, time)];
+    if (DRIVING[event.type]) return [this.award(DRIVING[event.type].label, DRIVING[event.type].points, time)];
+    if (event.type === 'wallHit') {
+      this.combo = 0;
+      this.comboUntil = 0;
+      return [];
+    }
     if (event.type !== 'land' || this.jumpedAt === null) return [];
 
     const airtime = time - this.jumpedAt;
